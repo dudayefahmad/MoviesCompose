@@ -193,12 +193,6 @@ fun DetailContent(
                 )
             }
         }
-        Spacer(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .background(LightGray)
-        )
     }
 }
 

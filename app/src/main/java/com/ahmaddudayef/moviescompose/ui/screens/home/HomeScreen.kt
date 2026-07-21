@@ -1,13 +1,5 @@
 package com.ahmaddudayef.moviescompose.ui.screens.home
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.Spring.DampingRatioLowBouncy
-import androidx.compose.animation.core.Spring.StiffnessVeryLow
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,8 +14,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.ahmaddudayef.moviescompose.R
 import com.ahmaddudayef.moviescompose.data.Constants
+import com.ahmaddudayef.moviescompose.domain.model.Genre
 import com.ahmaddudayef.moviescompose.domain.model.Movie
 import com.ahmaddudayef.moviescompose.domain.model.TvShow
 import com.ahmaddudayef.moviescompose.ui.common.UiState
@@ -60,7 +58,7 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
     navigateToDetail: (Long, String) -> Unit,
 ) {
-    val selectedTab = remember { mutableStateOf(0) }
+    var selectedTab by remember { mutableStateOf(0) }
     val tabs = listOf(
         stringResource(R.string.movie_tab_title),
         stringResource(R.string.tv_show_tab_title)
@@ -68,17 +66,17 @@ fun HomeScreen(
 
     Column(modifier = modifier.fillMaxWidth()) {
         TabRow(
-            selectedTabIndex = selectedTab.value,
+            selectedTabIndex = selectedTab,
         ) {
             tabs.forEachIndexed { index, title ->
                 Tab(
                     text = { Text(title) },
-                    selected = selectedTab.value == index,
-                    onClick = { selectedTab.value = index }
+                    selected = selectedTab == index,
+                    onClick = { selectedTab = index }
                 )
             }
         }
-        when (selectedTab.value) {
+        when (selectedTab) {
             0 -> MovieContentScreen(viewModel, navigateToDetail)
             1 -> TvShowContentScreen(viewModel, navigateToDetail)
         }
@@ -92,32 +90,88 @@ fun MovieContentScreen(
     modifier: Modifier = Modifier
 ) {
     val movieState by viewModel.movieState.collectAsStateWithLifecycle()
-    when (movieState) {
-        is UiState.Loading -> {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = modifier
-                    .fillMaxSize()
-                    .padding(24.dp)
-            ) {
-                CircularProgressIndicator()
+    val genreState by viewModel.movieGenreState.collectAsStateWithLifecycle()
+    var selectedGenreId by remember { mutableStateOf<Int?>(null) }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        when (genreState) {
+            is UiState.Success -> {
+                GenreList(
+                    genres = (genreState as UiState.Success<List<Genre>>).data,
+                    selectedGenreId = selectedGenreId,
+                    onGenreSelected = { genreId ->
+                        selectedGenreId = genreId
+                        viewModel.fetchMovies(genreId)
+                    }
+                )
             }
-            viewModel.fetchMovies()
+
+            else -> {}
         }
 
-        is UiState.Success -> {
-            MovieContent(
-                (movieState as UiState.Success<List<Movie>>).data,
-                modifier = modifier,
-                navigateToDetail,
+        when (movieState) {
+            is UiState.Loading -> {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp)
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+
+            is UiState.Success -> {
+                MovieContent(
+                    (movieState as UiState.Success<List<Movie>>).data,
+                    modifier = Modifier.weight(1f),
+                    navigateToDetail,
+                )
+            }
+
+            is UiState.Error -> {
+                ErrorScreen(
+                    errorMessage = (movieState as UiState.Error).errorMessage,
+                    onRetry = { viewModel.fetchMovies(selectedGenreId) },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun GenreList(
+    genres: List<Genre>,
+    selectedGenreId: Int?,
+    onGenreSelected: (Int?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        item {
+            AssistChip(
+                onClick = { onGenreSelected(null) },
+                label = { Text("All") },
+                colors = if (selectedGenreId == null) {
+                    AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                } else {
+                    AssistChipDefaults.assistChipColors()
+                }
             )
         }
-
-        is UiState.Error -> {
-            ErrorScreen(
-                errorMessage = (movieState as UiState.Error).errorMessage,
-                onRetry = { viewModel.fetchMovies() },
-                modifier = modifier
+        items(genres) { genre ->
+            AssistChip(
+                onClick = { onGenreSelected(genre.id) },
+                label = { Text(genre.name) },
+                colors = if (selectedGenreId == genre.id) {
+                    AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                } else {
+                    AssistChipDefaults.assistChipColors()
+                }
             )
         }
     }
@@ -130,33 +184,52 @@ fun TvShowContentScreen(
     modifier: Modifier = Modifier
 ) {
     val tvShowState by viewModel.tvShowState.collectAsStateWithLifecycle()
-    when (tvShowState) {
-        is UiState.Loading -> {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = modifier
-                    .fillMaxSize()
-                    .padding(24.dp)
-            ) {
-                CircularProgressIndicator()
+    val genreState by viewModel.tvShowGenreState.collectAsStateWithLifecycle()
+    var selectedGenreId by remember { mutableStateOf<Int?>(null) }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        when (genreState) {
+            is UiState.Success -> {
+                GenreList(
+                    genres = (genreState as UiState.Success<List<Genre>>).data,
+                    selectedGenreId = selectedGenreId,
+                    onGenreSelected = { genreId ->
+                        selectedGenreId = genreId
+                        viewModel.fetchTvShows(genreId)
+                    }
+                )
             }
-            viewModel.fetchTvShows()
+
+            else -> {}
         }
 
-        is UiState.Success -> {
-            TvShowContent(
-                (tvShowState as UiState.Success<List<TvShow>>).data,
-                modifier = modifier,
-                navigateToDetail,
-            )
-        }
+        when (tvShowState) {
+            is UiState.Loading -> {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp)
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
 
-        is UiState.Error -> {
-            ErrorScreen(
-                errorMessage = (tvShowState as UiState.Error).errorMessage,
-                onRetry = { viewModel.fetchTvShows() },
-                modifier = modifier
-            )
+            is UiState.Success -> {
+                TvShowContent(
+                    (tvShowState as UiState.Success<List<TvShow>>).data,
+                    modifier = Modifier.weight(1f),
+                    navigateToDetail,
+                )
+            }
+
+            is UiState.Error -> {
+                ErrorScreen(
+                    errorMessage = (tvShowState as UiState.Error).errorMessage,
+                    onRetry = { viewModel.fetchTvShows(selectedGenreId) },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
     }
 }
@@ -167,44 +240,22 @@ private fun MovieContent(
     modifier: Modifier = Modifier,
     navigateToDetail: (Long, String) -> Unit,
 ) {
-    val visibleState = remember {
-        MutableTransitionState(false).apply {
-            // Start the animation immediately.
-            targetState = true
-        }
-    }
-
-    // Fade in entry animation for the entire list
-    AnimatedVisibility(
-        visibleState = visibleState,
-        enter = fadeIn(
-            animationSpec = spring(dampingRatio = DampingRatioLowBouncy)
-        ),
-        exit = fadeOut(),
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = modifier.testTag("MovieList")
     ) {
-        LazyColumn(
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = modifier.testTag("MovieList")
-        ) {
-            itemsIndexed((listMovie)) { index, movie ->
-                MovieItem(title = movie.title,
-                    rating = movie.rating.toString(),
-                    posterUrl = movie.posterUrl,
-                    modifier = Modifier
-                        .padding(horizontal = 8.dp, vertical = 8.dp)
-                        .animateEnterExit(enter = slideInVertically(
-                            animationSpec = spring(
-                                stiffness = StiffnessVeryLow,
-                                dampingRatio = DampingRatioLowBouncy
-                            ),
-                            initialOffsetY = { it * (index + 1) } // staggered entrance,
-                        ))
-                        .clickable {
-                            navigateToDetail(movie.id.toLong(), ContentType.MOVIE)
-                        }
-                )
-            }
+        itemsIndexed((listMovie)) { _, movie ->
+            MovieItem(
+                title = movie.title,
+                rating = movie.rating.toString(),
+                posterUrl = movie.posterUrl,
+                modifier = Modifier
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
+                    .clickable {
+                        navigateToDetail(movie.id.toLong(), ContentType.MOVIE)
+                    }
+            )
         }
     }
 }
@@ -215,44 +266,22 @@ private fun TvShowContent(
     modifier: Modifier = Modifier,
     navigateToDetail: (Long, String) -> Unit,
 ) {
-    val visibleState = remember {
-        MutableTransitionState(false).apply {
-            // Start the animation immediately.
-            targetState = true
-        }
-    }
-
-    // Fade in entry animation for the entire list
-    AnimatedVisibility(
-        visibleState = visibleState,
-        enter = fadeIn(
-            animationSpec = spring(dampingRatio = DampingRatioLowBouncy)
-        ),
-        exit = fadeOut(),
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = modifier.testTag("MovieList")
     ) {
-        LazyColumn(
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = modifier.testTag("MovieList")
-        ) {
-            itemsIndexed((listTvShow)) { index, tvShow ->
-                MovieItem(title = tvShow.title,
-                    rating = tvShow.rating.toString(),
-                    posterUrl = tvShow.posterUrl,
-                    modifier = Modifier
-                        .padding(horizontal = 8.dp, vertical = 8.dp)
-                        .animateEnterExit(enter = slideInVertically(
-                            animationSpec = spring(
-                                stiffness = StiffnessVeryLow,
-                                dampingRatio = DampingRatioLowBouncy
-                            ),
-                            initialOffsetY = { it * (index + 1) } // staggered entrance,
-                        ))
-                        .clickable {
-                            navigateToDetail(tvShow.id.toLong(), ContentType.TV_SHOW)
-                        }
-                )
-            }
+        itemsIndexed((listTvShow)) { _, tvShow ->
+            MovieItem(
+                title = tvShow.title,
+                rating = tvShow.rating.toString(),
+                posterUrl = tvShow.posterUrl,
+                modifier = Modifier
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
+                    .clickable {
+                        navigateToDetail(tvShow.id.toLong(), ContentType.TV_SHOW)
+                    }
+            )
         }
     }
 }

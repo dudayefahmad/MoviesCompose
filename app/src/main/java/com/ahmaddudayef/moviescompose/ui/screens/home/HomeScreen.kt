@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -42,6 +41,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemContentType
 import coil.compose.AsyncImage
 import com.ahmaddudayef.moviescompose.R
 import com.ahmaddudayef.moviescompose.data.Constants
@@ -89,7 +92,7 @@ fun MovieContentScreen(
     navigateToDetail: (Long, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val movieState by viewModel.movieState.collectAsStateWithLifecycle()
+    val moviePagingItems = viewModel.moviePagingData.collectAsLazyPagingItems()
     val genreState by viewModel.movieGenreState.collectAsStateWithLifecycle()
     var selectedGenreId by remember { mutableStateOf<Int?>(null) }
 
@@ -101,7 +104,7 @@ fun MovieContentScreen(
                     selectedGenreId = selectedGenreId,
                     onGenreSelected = { genreId ->
                         selectedGenreId = genreId
-                        viewModel.fetchMovies(genreId)
+                        viewModel.onMovieGenreSelected(genreId)
                     }
                 )
             }
@@ -109,33 +112,107 @@ fun MovieContentScreen(
             else -> {}
         }
 
-        when (movieState) {
-            is UiState.Loading -> {
+        MoviePagingContent(
+            viewModel = viewModel,
+            moviePagingItems = moviePagingItems,
+            modifier = Modifier.weight(1f),
+            navigateToDetail = navigateToDetail
+        )
+    }
+}
+
+@Composable
+private fun MoviePagingContent(
+    moviePagingItems: LazyPagingItems<Movie>,
+    modifier: Modifier = Modifier,
+    navigateToDetail: (Long, String) -> Unit,
+    viewModel: HomeViewModel,
+) {
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("MovieList")
+        ) {
+            items(
+                count = moviePagingItems.itemCount,
+                key = { index ->
+                    val movie = moviePagingItems.peek(index)
+                    movie?.let { "${it.id}_$index" } ?: index
+                },
+                contentType = moviePagingItems.itemContentType { "movie" }
+            ) { index ->
+                val movie = moviePagingItems[index]
+                if (movie != null) {
+                    MovieItem(
+                        title = movie.title,
+                        rating = movie.rating.toString(),
+                        posterUrl = movie.posterUrl,
+                        modifier = Modifier
+                            .padding(horizontal = 8.dp, vertical = 8.dp)
+                            .clickable {
+                                navigateToDetail(movie.id.toLong(), ContentType.MOVIE)
+                            }
+                    )
+                }
+            }
+
+            when (val state = moviePagingItems.loadState.append) {
+                is LoadState.Error -> {
+                    item {
+                        ErrorScreen(
+                            errorMessage = state.error.message ?: "Unknown Error",
+                            onRetry = {
+                                viewModel.fetchMovieGenres()
+                                viewModel.fetchTvShowGenres()
+                                moviePagingItems.retry()
+                            }
+                        )
+                    }
+                }
+
+                is LoadState.Loading -> {
+                    item {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                }
+
+                else -> {}
+            }
+        }
+
+        when (val state = moviePagingItems.loadState.refresh) {
+            is LoadState.Error -> {
+                ErrorScreen(
+                    errorMessage = state.error.message ?: "Unknown Error",
+                    onRetry = {
+                        viewModel.fetchMovieGenres()
+                        viewModel.fetchTvShowGenres()
+                        moviePagingItems.retry()
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            is LoadState.Loading -> {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp)
+                    modifier = Modifier.fillMaxSize()
                 ) {
                     CircularProgressIndicator()
                 }
             }
 
-            is UiState.Success -> {
-                MovieContent(
-                    (movieState as UiState.Success<List<Movie>>).data,
-                    modifier = Modifier.weight(1f),
-                    navigateToDetail,
-                )
-            }
-
-            is UiState.Error -> {
-                ErrorScreen(
-                    errorMessage = (movieState as UiState.Error).errorMessage,
-                    onRetry = { viewModel.fetchMovies(selectedGenreId) },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            else -> {}
         }
     }
 }
@@ -163,7 +240,10 @@ fun GenreList(
                 }
             )
         }
-        items(genres) { genre ->
+        items(
+            items = genres,
+            key = { it.id }
+        ) { genre ->
             AssistChip(
                 onClick = { onGenreSelected(genre.id) },
                 label = { Text(genre.name) },
@@ -183,7 +263,7 @@ fun TvShowContentScreen(
     navigateToDetail: (Long, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tvShowState by viewModel.tvShowState.collectAsStateWithLifecycle()
+    val tvShowPagingItems = viewModel.tvShowPagingData.collectAsLazyPagingItems()
     val genreState by viewModel.tvShowGenreState.collectAsStateWithLifecycle()
     var selectedGenreId by remember { mutableStateOf<Int?>(null) }
 
@@ -195,7 +275,7 @@ fun TvShowContentScreen(
                     selectedGenreId = selectedGenreId,
                     onGenreSelected = { genreId ->
                         selectedGenreId = genreId
-                        viewModel.fetchTvShows(genreId)
+                        viewModel.onTvShowGenreSelected(genreId)
                     }
                 )
             }
@@ -203,85 +283,107 @@ fun TvShowContentScreen(
             else -> {}
         }
 
-        when (tvShowState) {
-            is UiState.Loading -> {
+        TvShowPagingContent(
+            viewModel = viewModel,
+            tvShowPagingItems = tvShowPagingItems,
+            modifier = Modifier.weight(1f),
+            navigateToDetail = navigateToDetail,
+        )
+    }
+}
+
+@Composable
+private fun TvShowPagingContent(
+    tvShowPagingItems: LazyPagingItems<TvShow>,
+    modifier: Modifier = Modifier,
+    navigateToDetail: (Long, String) -> Unit,
+    viewModel: HomeViewModel,
+) {
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("MovieList")
+        ) {
+            items(
+                count = tvShowPagingItems.itemCount,
+                key = { index ->
+                    val tvShow = tvShowPagingItems.peek(index)
+                    tvShow?.let { "${it.id}_$index" } ?: index
+                },
+                contentType = tvShowPagingItems.itemContentType { "tv_show" }
+            ) { index ->
+                val tvShow = tvShowPagingItems[index]
+                if (tvShow != null) {
+                    MovieItem(
+                        title = tvShow.title,
+                        rating = tvShow.rating.toString(),
+                        posterUrl = tvShow.posterUrl,
+                        modifier = Modifier
+                            .padding(horizontal = 8.dp, vertical = 8.dp)
+                            .clickable {
+                                navigateToDetail(tvShow.id.toLong(), ContentType.TV_SHOW)
+                            }
+                    )
+                }
+            }
+
+            when (val state = tvShowPagingItems.loadState.append) {
+                is LoadState.Error -> {
+                    item {
+                        ErrorScreen(
+                            errorMessage = state.error.message ?: "Unknown Error",
+                            onRetry = {
+                                viewModel.fetchMovieGenres()
+                                viewModel.fetchTvShowGenres()
+                                tvShowPagingItems.retry()
+                            }
+                        )
+                    }
+                }
+
+                is LoadState.Loading -> {
+                    item {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                }
+
+                else -> {}
+            }
+        }
+
+        when (val state = tvShowPagingItems.loadState.refresh) {
+            is LoadState.Error -> {
+                ErrorScreen(
+                    errorMessage = state.error.message ?: "Unknown Error",
+                    onRetry = {
+                        viewModel.fetchMovieGenres()
+                        viewModel.fetchTvShowGenres()
+                        tvShowPagingItems.retry()
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            is LoadState.Loading -> {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp)
+                    modifier = Modifier.fillMaxSize()
                 ) {
                     CircularProgressIndicator()
                 }
             }
 
-            is UiState.Success -> {
-                TvShowContent(
-                    (tvShowState as UiState.Success<List<TvShow>>).data,
-                    modifier = Modifier.weight(1f),
-                    navigateToDetail,
-                )
-            }
-
-            is UiState.Error -> {
-                ErrorScreen(
-                    errorMessage = (tvShowState as UiState.Error).errorMessage,
-                    onRetry = { viewModel.fetchTvShows(selectedGenreId) },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MovieContent(
-    listMovie: List<Movie>,
-    modifier: Modifier = Modifier,
-    navigateToDetail: (Long, String) -> Unit,
-) {
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = modifier.testTag("MovieList")
-    ) {
-        itemsIndexed((listMovie)) { _, movie ->
-            MovieItem(
-                title = movie.title,
-                rating = movie.rating.toString(),
-                posterUrl = movie.posterUrl,
-                modifier = Modifier
-                    .padding(horizontal = 8.dp, vertical = 8.dp)
-                    .clickable {
-                        navigateToDetail(movie.id.toLong(), ContentType.MOVIE)
-                    }
-            )
-        }
-    }
-}
-
-@Composable
-private fun TvShowContent(
-    listTvShow: List<TvShow>,
-    modifier: Modifier = Modifier,
-    navigateToDetail: (Long, String) -> Unit,
-) {
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = modifier.testTag("MovieList")
-    ) {
-        itemsIndexed((listTvShow)) { _, tvShow ->
-            MovieItem(
-                title = tvShow.title,
-                rating = tvShow.rating.toString(),
-                posterUrl = tvShow.posterUrl,
-                modifier = Modifier
-                    .padding(horizontal = 8.dp, vertical = 8.dp)
-                    .clickable {
-                        navigateToDetail(tvShow.id.toLong(), ContentType.TV_SHOW)
-                    }
-            )
+            else -> {}
         }
     }
 }

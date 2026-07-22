@@ -9,6 +9,10 @@ import com.ahmaddudayef.moviescompose.domain.model.DetailTvShow
 import com.ahmaddudayef.moviescompose.domain.model.Genre
 import com.ahmaddudayef.moviescompose.domain.model.TvShow
 import com.ahmaddudayef.moviescompose.domain.repository.TvShowRepository
+import com.ahmaddudayef.moviescompose.data.paging.TvShowPagingSource
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -19,14 +23,17 @@ class ITvShowRepository @Inject constructor(
     private val apiService: TmdbApiService
 ) : TvShowRepository {
 
-    override suspend fun getTvShows(genreId: Int?): Flow<Result<List<TvShow>>> = flow {
-        try {
-            val tvShowResponse = apiService.getTvShows(genreId)
-            emit(Result.Success(tvShowResponse.tvShowDtos.toListTvShow()))
-        } catch (e: Throwable) {
-            emit(Result.Error(e))
-        }
-    }.flowOn(Dispatchers.IO)
+    override suspend fun getTvShowsPaging(genreId: Int?): Flow<PagingData<TvShow>> {
+        return Pager(
+            config = PagingConfig(
+                pageSize = 20,
+                enablePlaceholders = false
+            ),
+            pagingSourceFactory = {
+                TvShowPagingSource(apiService, genreId)
+            }
+        ).flow
+    }
 
     override suspend fun getDetailTvShow(id: Long): Flow<Result<DetailTvShow>> = flow {
         try {

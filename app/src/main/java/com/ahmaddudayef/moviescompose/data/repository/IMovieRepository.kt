@@ -9,6 +9,10 @@ import com.ahmaddudayef.moviescompose.domain.model.DetailMovie
 import com.ahmaddudayef.moviescompose.domain.model.Genre
 import com.ahmaddudayef.moviescompose.domain.model.Movie
 import com.ahmaddudayef.moviescompose.domain.repository.MovieRepository
+import com.ahmaddudayef.moviescompose.data.paging.MoviePagingSource
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -19,14 +23,17 @@ class IMovieRepository @Inject constructor(
     private val apiService: TmdbApiService
 ) : MovieRepository {
 
-    override suspend fun getMovies(genreId: Int?): Flow<Result<List<Movie>>> = flow {
-        try {
-            val moviesResponse = apiService.getMovies(genreId)
-            emit(Result.Success(moviesResponse.results.toListMovie()))
-        } catch (e: Throwable) {
-            emit(Result.Error(e))
-        }
-    }.flowOn(Dispatchers.IO)
+    override suspend fun getMoviesPaging(genreId: Int?): Flow<PagingData<Movie>> {
+        return Pager(
+            config = PagingConfig(
+                pageSize = 20,
+                enablePlaceholders = false
+            ),
+            pagingSourceFactory = {
+                MoviePagingSource(apiService, genreId)
+            }
+        ).flow
+    }
 
     override suspend fun getDetailMovie(id: Long): Flow<Result<DetailMovie>> = flow {
         try {

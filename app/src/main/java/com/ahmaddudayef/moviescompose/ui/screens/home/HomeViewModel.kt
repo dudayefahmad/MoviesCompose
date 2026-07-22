@@ -2,37 +2,33 @@ package com.ahmaddudayef.moviescompose.ui.screens.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
 import com.ahmaddudayef.moviescompose.domain.Result
 import com.ahmaddudayef.moviescompose.domain.model.Genre
 import com.ahmaddudayef.moviescompose.domain.model.Movie
 import com.ahmaddudayef.moviescompose.domain.model.TvShow
 import com.ahmaddudayef.moviescompose.domain.usecase.GetMovieGenresUseCase
-import com.ahmaddudayef.moviescompose.domain.usecase.GetMoviesUseCase
+import com.ahmaddudayef.moviescompose.domain.usecase.GetPagingMoviesUseCase
+import com.ahmaddudayef.moviescompose.domain.usecase.GetPagingTvShowsUseCase
 import com.ahmaddudayef.moviescompose.domain.usecase.GetTvShowGenresUseCase
-import com.ahmaddudayef.moviescompose.domain.usecase.GetTvShowsUseCase
 import com.ahmaddudayef.moviescompose.ui.common.UiState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
-    private val getMoviesUseCase: GetMoviesUseCase,
-    private val getTvShowsUseCase: GetTvShowsUseCase,
+    private val getPagingMoviesUseCase: GetPagingMoviesUseCase,
+    private val getPagingTvShowsUseCase: GetPagingTvShowsUseCase,
     private val getMovieGenresUseCase: GetMovieGenresUseCase,
     private val getTvShowGenresUseCase: GetTvShowGenresUseCase,
 ) : ViewModel() {
-
-    private val _movieState: MutableStateFlow<UiState<List<Movie>>> =
-        MutableStateFlow(UiState.Loading)
-    val movieState: StateFlow<UiState<List<Movie>>> get() = _movieState
-
-    private val _tvShowState: MutableStateFlow<UiState<List<TvShow>>> =
-        MutableStateFlow(UiState.Loading)
-    val tvShowState: StateFlow<UiState<List<TvShow>>> get() = _tvShowState
-
     private val _movieGenreState: MutableStateFlow<UiState<List<Genre>>> =
         MutableStateFlow(UiState.Loading)
     val movieGenreState: StateFlow<UiState<List<Genre>>> get() = _movieGenreState
@@ -41,11 +37,34 @@ class HomeViewModel @Inject constructor(
         MutableStateFlow(UiState.Loading)
     val tvShowGenreState: StateFlow<UiState<List<Genre>>> get() = _tvShowGenreState
 
+    private val _selectedMovieGenreId = MutableStateFlow<Int?>(null)
+    private val _selectedTvShowGenreId = MutableStateFlow<Int?>(null)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val moviePagingData: Flow<PagingData<Movie>> = _selectedMovieGenreId
+        .flatMapLatest { genreId ->
+            getPagingMoviesUseCase(genreId)
+        }
+        .cachedIn(viewModelScope)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val tvShowPagingData: Flow<PagingData<TvShow>> = _selectedTvShowGenreId
+        .flatMapLatest { genreId ->
+            getPagingTvShowsUseCase(genreId)
+        }
+        .cachedIn(viewModelScope)
+
     init {
         fetchMovieGenres()
         fetchTvShowGenres()
-        fetchMovies()
-        fetchTvShows()
+    }
+
+    fun onMovieGenreSelected(genreId: Int?) {
+        _selectedMovieGenreId.value = genreId
+    }
+
+    fun onTvShowGenreSelected(genreId: Int?) {
+        _selectedTvShowGenreId.value = genreId
     }
 
     fun fetchMovieGenres() {
@@ -65,30 +84,6 @@ class HomeViewModel @Inject constructor(
             _tvShowGenreState.value = UiState.Loading
             getTvShowGenresUseCase().collect { result ->
                 _tvShowGenreState.value = when (result) {
-                    is Result.Success -> UiState.Success(result.data)
-                    is Result.Error -> UiState.Error(result.exception.message.toString())
-                }
-            }
-        }
-    }
-
-    fun fetchMovies(genreId: Int? = null) {
-        viewModelScope.launch {
-            _movieState.value = UiState.Loading
-            getMoviesUseCase(genreId).collect { result ->
-                _movieState.value = when (result) {
-                    is Result.Success -> UiState.Success(result.data)
-                    is Result.Error -> UiState.Error(result.exception.message.toString())
-                }
-            }
-        }
-    }
-
-    fun fetchTvShows(genreId: Int? = null) {
-        viewModelScope.launch {
-            _tvShowState.value = UiState.Loading
-            getTvShowsUseCase(genreId).collect { result ->
-                _tvShowState.value = when (result) {
                     is Result.Success -> UiState.Success(result.data)
                     is Result.Error -> UiState.Error(result.exception.message.toString())
                 }

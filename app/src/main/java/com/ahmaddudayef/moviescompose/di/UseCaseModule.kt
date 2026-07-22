@@ -4,8 +4,8 @@ import com.ahmaddudayef.moviescompose.domain.repository.MovieRepository
 import com.ahmaddudayef.moviescompose.domain.repository.TvShowRepository
 import com.ahmaddudayef.moviescompose.domain.usecase.GetDetailMovieUseCase
 import com.ahmaddudayef.moviescompose.domain.usecase.GetDetailTvShowUseCase
-import com.ahmaddudayef.moviescompose.domain.usecase.GetMoviesUseCase
-import com.ahmaddudayef.moviescompose.domain.usecase.GetTvShowsUseCase
+import com.ahmaddudayef.moviescompose.domain.usecase.GetPagingMoviesUseCase
+import com.ahmaddudayef.moviescompose.domain.usecase.GetPagingTvShowsUseCase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -20,8 +20,8 @@ object UseCaseModule {
     @Singleton
     fun provideGetMoviesUseCase(
         repository: MovieRepository
-    ): GetMoviesUseCase {
-        return GetMoviesUseCase(repository)
+    ): GetPagingMoviesUseCase {
+        return GetPagingMoviesUseCase(repository)
     }
 
     @Provides
@@ -36,8 +36,8 @@ object UseCaseModule {
     @Singleton
     fun provideGetTvShowsUseCase(
         repository: TvShowRepository
-    ): GetTvShowsUseCase {
-        return GetTvShowsUseCase(repository)
+    ): GetPagingTvShowsUseCase {
+        return GetPagingTvShowsUseCase(repository)
     }
 
     @Provides

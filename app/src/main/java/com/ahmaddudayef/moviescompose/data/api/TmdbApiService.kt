@@ -13,7 +13,8 @@ interface TmdbApiService {
 
     @GET("discover/movie")
     suspend fun getMovies(
-        @Query("with_genres") genreId: Int? = null
+        @Query("with_genres") genreId: Int? = null,
+        @Query("page") page: Int
     ): MovieResponse
 
     @GET("movie/{movie_id}")
@@ -21,7 +22,8 @@ interface TmdbApiService {
 
     @GET("discover/tv")
     suspend fun getTvShows(
-        @Query("with_genres") genreId: Int? = null
+        @Query("with_genres") genreId: Int? = null,
+        @Query("page") page: Int
     ): TvShowResponse
 
     @GET("tv/{series_id}")
